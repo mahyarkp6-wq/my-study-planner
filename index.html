@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="مدیر مطالعه من">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
 
 <title>مدیر مطالعه من</title>
 <style>
@@ -173,7 +174,7 @@ load();renderAll();showClock();
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
 }
 </script>
