@@ -113,7 +113,7 @@ table{width:100%;border-collapse:collapse;font-size:13px;min-width:560px}th,td{p
 <div class="card"><h2>خلاصه عملکرد به تفکیک درس</h2><div id="subjectReport"></div></div>
 </section>
 <section id="backup" class="page">
-<div class="card"><h2>پشتیبان‌گیری و انتقال اطلاعات</h2><p class="muted">اطلاعات به‌طور خودکار در همین مرورگر ذخیره می‌شود. فایل پشتیبان را در جای امن نگه دار؛ با پاک‌کردن داده‌های مرورگر ممکن است اطلاعات محلی حذف شود.</p><button class="btn" id="exportData">دانلود نسخه پشتیبان</button><label>بازیابی از فایل پشتیبان JSON</label><input type="file" id="importFile" accept=".json,application/json"><button class="btn danger" id="clearData">پاک‌کردن همه اطلاعات</button></div>
+<div class="card"><h2>پشتیبان‌گیری و انتقال اطلاعات</h2><p class="muted">اطلاعات به‌طور خودکار در همین گوشی ذخیره می‌شود و یک نسخهٔ داخلی دوم هم نگهداری می‌شود. برای اطمینان، هر چند روز فایل پشتیبان را دانلود و در پوشه‌ای جدا نگه دار؛ پاک‌کردن داده‌های مرورگر ممکن است اطلاعات محلی را حذف کند.</p><div class="notice" id="storageStatus">وضعیت ذخیره‌سازی در حال بررسی…</div><button class="btn" id="exportData">دانلود نسخه پشتیبان</button><label>بازیابی از فایل پشتیبان JSON</label><input type="file" id="importFile" accept=".json,application/json"><button class="btn danger" id="clearData">پاک‌کردن همه اطلاعات</button></div>
 </section>
 </main>
 <script>
@@ -122,7 +122,11 @@ const fa=n=>new Intl.NumberFormat('fa-IR').format(n);
 const today=()=>{let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 let data={plans:[],sessions:[],tests:[],exams:[],topics:[],journals:[],timer:null};
 function load(){try{const x=JSON.parse(localStorage.getItem('study_manager_v1'));if(x&&typeof x==='object')data={...data,...x,journals:x.journals||[]}}catch(e){}}
-function save(){try{localStorage.setItem('study_manager_v1',JSON.stringify(data));}catch(e){alert('فضای ذخیره‌سازی مرورگر کافی نیست؛ از اطلاعات پشتیبان بگیر.');}}
+const DB_NAME='study_manager_backup_db', DB_STORE='snapshots';
+function openBackupDB(){return new Promise((resolve,reject)=>{if(!('indexedDB' in window))return reject(new Error('IndexedDB unavailable'));let req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(DB_STORE))req.result.createObjectStore(DB_STORE)};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+async function mirrorToIDB(){try{const db=await openBackupDB();await new Promise((resolve,reject)=>{const tx=db.transaction(DB_STORE,'readwrite');tx.objectStore(DB_STORE).put(JSON.stringify(data),'latest');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch(e){}}
+async function restoreMirrorIfEmpty(){try{if(localStorage.getItem('study_manager_v1'))return;const db=await openBackupDB();const raw=await new Promise((resolve,reject)=>{const tx=db.transaction(DB_STORE,'readonly');const q=tx.objectStore(DB_STORE).get('latest');q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});db.close();if(raw){const x=JSON.parse(raw);if(x&&typeof x==='object'){data={...data,...x,journals:x.journals||[]};localStorage.setItem('study_manager_v1',JSON.stringify(data));renderAll();showClock();$('storageStatus').textContent='اطلاعات از نسخهٔ پشتیبان داخلی بازیابی شد.';}}}catch(e){}}
+function save(){try{localStorage.setItem('study_manager_v1',JSON.stringify(data));mirrorToIDB();}catch(e){alert('فضای ذخیره‌سازی مرورگر کافی نیست؛ فوراً فایل پشتیبان بگیر.');}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function dayName(value){if(!value)return '';let d=new Date(value+'T12:00:00');return ['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'][d.getDay()]||'';}
 // تاریخ‌ها در داده‌ها همچنان میلادیِ استاندارد (YYYY-MM-DD) می‌مانند؛ فقط نمایش و انتخاب، شمسی است.
@@ -197,6 +201,30 @@ $('exportData').onclick=()=>{let blob=new Blob([JSON.stringify(data,null,2)],{ty
 $('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let x=JSON.parse(await f.text());if(!x||!Array.isArray(x.sessions)||!Array.isArray(x.tests))throw 0;if(confirm('اطلاعات فعلی با نسخه پشتیبان جایگزین شود؟')){data={...data,...x,journals:x.journals||[]};save();renderAll();showClock();alert('بازیابی انجام شد.')}}catch(err){alert('فایل پشتیبان معتبر نیست.')}e.target.value='';};
 $('clearData').onclick=()=>{if(confirm('همه اطلاعات این برنامه برای همیشه از این مرورگر پاک شود؟')){data={plans:[],sessions:[],tests:[],exams:[],topics:[],journals:[],timer:null};save();renderAll();showClock();}};
 load();renderAll();showClock();
+// ابتدا تلاش برای بازیابی نسخهٔ داخلی قبلی؛ سپس ثبت امن اطلاعات روز ۲۶ آذر ۱۴۰۵ (۱۷ دسامبر ۲۰۲۶)
+restoreMirrorIfEmpty().then(()=>{
+  const d='2026-12-17';
+  const entries=[
+    {date:d,subject:'شیمی',topic:'فصل ۱ — تماشای ویدیوهای تدریس آرایش الکترونی',seconds:6180},
+    {date:d,subject:'زیست‌شناسی',topic:'نوشتن نکات صفحات ۳۹ تا ۴۴ در کتاب',seconds:5400}
+  ];
+  for(const item of entries){
+    if(!data.sessions.some(x=>x.date===item.date&&x.subject===item.subject&&x.topic===item.topic)) data.sessions.push(item);
+  }
+  const journal={
+    date:d,
+    mood:'ثبت نشده',
+    good:'۱ ساعت و ۴۳ دقیقه شیمی: تماشای ویدیوهای تدریس آرایش الکترونی فصل ۱.\n۱ ساعت و ۳۰ دقیقه زیست‌شناسی: نوشتن نکات صفحات ۳۹ تا ۴۴ در کتاب.\nعناصر ۱ تا ۳۶ جدول تناوبی را یک‌بار نوشتم.',
+    hard:'عملکردم بدک نبود، اما باید بهتر بشوم و هر روز منظم‌تر پیش بروم.',
+    learned:'عناصر ۱ تا ۳۶ باید هر روز نوشته و تمرین شوند.',
+    tomorrow:'برنامهٔ امروز: مطالعهٔ فیزیک، ریاضی و زیست‌شناسی؛ اگر وقت شد، مطالعهٔ یک درس عمومی.'
+  };
+  const ji=data.journals.findIndex(x=>x.date===d);
+  if(ji<0) data.journals.push(journal); else data.journals[ji]={...data.journals[ji],...journal};
+  save();renderAll();
+});
+if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().then(ok=>{$('storageStatus').textContent=ok?'ذخیره‌سازی پایدار برای این سایت درخواست و تأیید شد؛ با این حال فایل پشتیبان جداگانه را نگه دار.':'ذخیره‌سازی پایدار تضمین نشد؛ حتماً مرتب فایل پشتیبان بگیر.';}).catch(()=>{$('storageStatus').textContent='ذخیره‌سازی خودکار فعال است؛ فایل پشتیبان جداگانه را مرتب دانلود کن.';});}else{$('storageStatus').textContent='ذخیره‌سازی خودکار فعال است؛ فایل پشتیبان جداگانه را مرتب دانلود کن.';}
+window.addEventListener('pagehide',()=>{try{localStorage.setItem('study_manager_v1',JSON.stringify(data));}catch(e){}});
 </script>
 <script>
 if ('serviceWorker' in navigator) {
